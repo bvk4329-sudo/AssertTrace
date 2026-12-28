@@ -118,8 +118,8 @@ def test_helpers_and_lines(tmp_path):
     file.write_text("\n\n" + file.read_text())
     out = invoke(tmp_path, "compare")
     assert (
-        "limited observation" in out
-        and "'observations': 1" in out
+        "limited observation" not in out
+        and "'observations': 2" in out
         and "removed or edited" not in out
     )
 
@@ -185,3 +185,86 @@ def test_empty_loop_count(tmp_path):
     f.write_text(f.read_text().replace("range(5)", "range(2)"))
     assert "count changed" in invoke(tmp_path, "compare")
     invoke(tmp_path, "diff", "--fail-on", "review", code=1)
+
+
+def test_skipped_helper(tmp_path):
+    f = tmp_path / "test_call.py"
+    f.write_text("def check(): assert 1\ndef test_case(): check()\n")
+    invoke(tmp_path, "record")
+    f.write_text("def check(): assert 1\ndef test_case(): pass\n")
+    assert "helper absent" in invoke(tmp_path, "compare", "--fail-on", "review", code=1)
+
+
+def test_decorated(tmp_path):
+    f = tmp_path / "test_decorated.py"
+    f.write_text("""from functools import wraps
+def wrap(f):
+    @wraps(f)
+    def run(): return f()
+    return run
+
+@wrap
+def test_wrapped():
+    assert 1
+""")
+    assert "'observations': 1" in invoke(tmp_path, "record")
+
+
+@pytest.mark.parametrize("runtime", ["node", "java"])
+def test_adapters(tmp_path, runtime):
+    import shutil
+    from pathlib import Path
+
+    if not shutil.which(runtime):
+        pytest.skip("runtime absent")
+
+    def execute(*cmd, success=True):
+        result = subprocess.run(
+            cmd, cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+        assert (result.returncode == 0) == success, result.stderr
+
+    if runtime == "node":
+        shutil.copy(Path(__file__).with_name("asserttrace.mjs"), tmp_path)
+        (
+            tmp_path / "run.mjs"
+        ).write_text("""import { AssertTrace } from './asserttrace.mjs';
+const trace = new AssertTrace();
+await trace.test('orders',['total'],check => {
+  if (process.argv[2]!=='empty') check('total',process.argv[2]!=='bad');
+});
+trace.save(process.argv[3]);
+""")
+        cmd = ["node", "run.mjs"]
+    else:
+        shutil.copy(Path(__file__).with_name("AssertTrace.java"), tmp_path)
+        (tmp_path / "Shop.java").write_text("""import java.nio.file.Path;
+import java.util.List;
+public class Shop {
+ public static void main(String[] args) throws Exception {
+   var trace=new AssertTrace();
+   trace.test("orders",List.of("total"),check -> {
+     if (!args[0].equals("empty")) check.verify("total",!args[0].equals("bad"));
+   });
+   trace.save(Path.of(args[1]));
+ }
+}""")
+        execute("java", "com.sun.tools.javac.Main", "AssertTrace.java", "Shop.java")
+        cmd = ["java", "Shop"]
+    execute(*cmd, "full", "first.json")
+    execute(*cmd, "empty", "later.json")
+    execute(*cmd, "bad", "bad.json", success=False)
+    assert not (tmp_path / "bad.json").exists()
+    assert "lost" in invoke(
+        tmp_path, "diff", "--baseline", "first.json", "--current", "later.json", code=1
+    )
+
+
+def test_skip_marker(tmp_path):
+    f = tmp_path / "test_marker.py"
+    f.write_text("def test_case(): assert True")
+    invoke(tmp_path, "record")
+    f.write_text(
+        "import pytest\n@pytest.mark.skip(reason='optional')\ndef test_case(): assert True"
+    )
+    assert "skipped" in invoke(tmp_path, "compare")

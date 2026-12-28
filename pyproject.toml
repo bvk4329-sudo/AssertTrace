@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asserttrace"
-version = "0.1.0"
+version = "0.2.0"
 description = "Find checks that disappear inside passing pytest cases."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,3 +19,11 @@ py-modules = ["asserttrace"]
 
 [tool.pytest.ini_options]
 testpaths = ["test_asserttrace.py"]
+
+[project.urls]
+Homepage = "https://bvk4329-sudo.github.io/AssertTrace/"
+Repository = "https://github.com/bvk4329-sudo/AssertTrace"
+Issues = "https://github.com/bvk4329-sudo/AssertTrace/issues"
+
+[tool.setuptools.data-files]
+"share/asserttrace" = ["asserttrace.mjs", "AssertTrace.java"]

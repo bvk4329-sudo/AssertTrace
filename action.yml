@@ -38,7 +38,7 @@ runs:
         print("## AssertTrace")
         print("Observed assertions:", int(report["before"]["observations"]), "→", int(report["after"]["observations"]))
         counts = Counter(row["kind"] for row in report["changes"])
-        for kind in ("lost", "missing case", "removed or edited", "count changed", "status changed", "limited observation", "new case", "new or edited"):
+        for kind in ("lost", "helper absent", "missing case", "removed or edited", "count changed", "status changed", "limited observation", "new case", "new or edited"):
             if counts[kind]:
                 print(f"\n- {kind}: {counts[kind]}")
         PY

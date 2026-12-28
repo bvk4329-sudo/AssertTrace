@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AssertTrace — Find missing checks in passing tests</title>
+<meta name="description" content="Compare assertion execution across commits. A local, open-source tool for pytest with explicit JavaScript and Java adapters.">
+<meta name="theme-color" content="#091411">
+<style>
+:root{color-scheme:dark;--bg:#091411;--line:#293b35;--mint:#8ef3bf;--type:#f5faf6;--muted:#acc0b7;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:30px}
+body{margin:0;background:var(--bg);font:16px/1.6 Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:var(--type)}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--mint)}button,a{touch-action:manipulation}
+button{cursor:pointer;color:inherit;font:inherit;border:0;background:none}
+:focus-visible{outline:3px solid #fde39a;outline-offset:4px}
+.wrap{width:min(1170px,90%);margin:auto}
+nav,.brand,.row,.buttons,footer{display:flex;align-items:center;gap:24px}
+nav{height:86px;justify-content:space-between;border-bottom:1px solid var(--line);font-size:14px}
+.brand{font-size:22px;font-weight:710;letter-spacing:-.9px;gap:10px}
+.brand svg{width:34px;height:34px}
+.links{display:flex;gap:32px;color:#c7d6d0}
+.link,.cta,.ghost{display:inline-flex;align-items:center;justify-content:center;gap:11px;border:1px solid #486358;padding:9px 16px;border-radius:9px;font-size:14px;font-weight:600}
+.cta,.ghost{padding:14px 21px;font-size:15px}
+.cta{background:var(--mint);color:var(--bg);border-color:transparent}.cta:hover{background:#c6ffdb;color:#091411}
+.hero{display:grid;grid-template-columns:1.04fr 1fr;gap:5%;align-items:center;padding:100px 0 106px}
+.tag,.eyebrow,small{font:12px/1.5 var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--mint)}
+.tag{display:inline-flex;align-items:center;gap:9px}
+.dot{background:var(--mint);width:7px;height:7px;border-radius:50%;box-shadow:0 0 14px #6affaa99}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(52px,5.6vw,81px);line-height:1.025;letter-spacing:-.065em;margin:25px 0 22px;font-weight:650}
+em{color:var(--mint);font-style:normal}
+p{color:var(--muted);max-width:52ch}
+.lead{font-size:19px;max-width:452px;line-height:1.55}
+.buttons{gap:12px;margin:30px 0 18px;flex-wrap:wrap}
+.meta{font-size:13px;color:var(--muted)}
+.preview{position:relative;isolation:isolate}
+.preview:before{content:"";position:absolute;inset:-45px -4%;z-index:-1;background:radial-gradient(ellipse at center,#268a6140,transparent 70%),radial-gradient(#57847060 1px,transparent 1.2px);background-size:auto,17px 17px;mask-image:radial-gradient(ellipse,black 46%,transparent 80%)}
+.panel{background:linear-gradient(145deg,#14251f,#0d1c18);border:1px solid #395348;border-radius:18px;box-shadow:0 30px 70px #0005;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px 20px;border-bottom:1px solid var(--line);font:13px var(--mono)}
+.toggle{display:flex;background:#07130f;border:1px solid var(--line);padding:4px;border-radius:9px;gap:2px}
+.toggle button{padding:8px 12px;border-radius:6px;font-size:12px;color:#adc8ba}
+.toggle [aria-pressed=true]{background:#27483d;color:#fff}
+.inside{padding:26px}
+.run{display:flex;align-items:center;justify-content:space-between;margin-bottom:23px}
+.run strong{display:block;font-size:32px;letter-spacing:-1.6px;line-height:1.1}
+.run small{display:block;margin-bottom:6px;font-size:11px;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;font:13px var(--mono);color:#8ef3bf;background:#1e3c30;border-radius:30px;padding:7px 12px}
+.trace{background:linear-gradient(90deg,#30473c55 1px,transparent 1px),linear-gradient(#30473c55 1px,transparent 1px),#091612;background-size:25px 25px;border-radius:10px;border:1px solid var(--line);padding:14px 16px}
+.track{display:grid;grid-template-columns:70px 1fr 50px;gap:10px;align-items:center;font:12px var(--mono);color:#d3e1da}
+.track svg{width:100%;height:65px;overflow:visible}.track span:last-child{text-align:right}
+.trace path{stroke:currentColor;fill:none;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.trace svg{color:var(--mint)}.trace .lost{color:#ffb095}
+.notice{margin:18px 0 0;padding:14px 16px;border-radius:9px;background:#35271f;color:#ffc2a6;font-size:14px;min-height:94px}
+.notice.good{color:var(--mint);background:#193428}
+.notice b{display:block;margin-bottom:5px}
+.notice code{font:12px var(--mono)}
+section.block{border-top:1px solid var(--line);padding:72px 0}
+h2{font-size:clamp(32px,4vw,50px);font-weight:600;line-height:1.1;letter-spacing:-.05em;margin:14px 0 20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:34px;margin-top:38px}
+article{border-top:1px solid #415b51;padding-top:20px}
+h3{font-size:21px;font-weight:580;letter-spacing:-.5px;margin:18px 0 10px}
+.setup{display:grid;grid-template-columns:1fr 1.1fr;gap:6%;align-items:center}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.9 var(--mono);padding:20px;color:#defbea;margin:0}
+.copy{color:var(--mint);padding:6px 10px;border:1px solid #45665a;border-radius:6px}
+.under{text-decoration:underline;text-underline-offset:4px;color:var(--mint)}
+footer{border-top:1px solid var(--line);padding:30px 0;justify-content:space-between;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+@media(max-width:900px){.hero,.setup{grid-template-columns:1fr;gap:44px}.hero{padding:62px 0}.preview{max-width:580px}.grid{grid-template-columns:1fr;gap:22px}.links{display:none}h1{font-size:clamp(47px,9.1vw,75px)}section.block{padding:48px 0}}
+@media(max-width:520px){.top,.inside{padding:14px}.top,.toggle button{font-size:11px}.track{grid-template-columns:54px 1fr 42px;font-size:11px}.trace{padding:10px}.toggle button{padding:8px}.lead{font-size:17px}.buttons a{padding:12px 14px;font-size:14px}.brand{font-size:19px}.link{padding:8px 10px}.run strong{font-size:27px}nav{height:72px}.tag{font-size:11px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Main"><a class="brand" href="./"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#8ef3bf"/><path d="M5 21H11L16 9L21 27L25 16H31" fill="none" stroke="#091411" stroke-width="3" stroke-linejoin="round"/></svg>AssertTrace</a>
+<div class="links"><a href="#how">How it works</a><a href="#start">Quick start</a><a href="https://github.com/bvk4329-sudo/AssertTrace#limitations">Limitations</a></div>
+<a class="link" href="https://github.com/bvk4329-sudo/AssertTrace">GitHub ↗</a></nav>
+<main>
+<section class="hero">
+<div><span class="tag"><span class="dot"></span>Open source &nbsp;/&nbsp; v0.2.0</span>
+<h1>Tests passed.<br><em>What stopped<br>running?</em></h1>
+<p class="lead">AssertTrace finds checks that quietly disappear inside passing tests. See exactly which test case changed, down to the line.</p>
+<div class="buttons"><a class="cta" href="#start">Try the demo ↓</a><a class="ghost" href="https://github.com/bvk4329-sudo/AssertTrace#readme">Read the docs ↗</a></div>
+<div class="meta">Runs locally · MIT license · No account required</div></div>
+<div class="preview">
+<div class="panel">
+<div class="top">test_shop.py<div class="toggle" role="group" aria-label="Compare example runs"><button aria-pressed="false" id="before">Before</button><button aria-pressed="true" id="after">After</button></div></div>
+<div class="inside" aria-live="polite">
+<div class="run"><div><small>Checks executed</small><strong id="amount">1 of 2</strong></div><span class="pill">✓ 2 tests passed</span></div>
+<div class="trace">
+<div class="track">Regular<svg viewBox="0 0 240 68" preserveAspectRatio="none" aria-hidden="true"><path id="normal" d="M0 38 H68 L80 29 L92 48 L105 8 L122 60 L137 30 L150 38 H240"/></svg><span>1 hit</span></div>
+<div class="track">Student<svg class="lost" id="pulse" viewBox="0 0 240 68" preserveAspectRatio="none" aria-hidden="true"><path d="M0 38 H240" stroke-dasharray="6 5"/></svg><span id="hits" class="lost">0 hits</span></div></div>
+<div class="notice" id="message"><b id="headline">One check disappeared · Line 7</b><span id="reason">The student order list is empty. The loop ends without checking a single price.</span></div>
+</div></div></div></section>
+<section id="how" class="block"><div class="eyebrow">How it works</div><h2>Compare two runs in three steps.</h2>
+<div class="grid"><article><small>01 / Record</small><h3>Save a reference</h3><p>Run your tests before editing code. AssertTrace records how often each supported check runs for each case.</p></article>
+<article><small>02 / Compare</small><h3>Run the same tests again</h3><p>Compare the new run against the reference. A passing result can still hide an empty loop or an early return.</p></article>
+<article><small>03 / Review</small><h3>Inspect the difference</h3><p>Open the offline report and decide whether the change was intentional. A missing check is a reason to investigate.</p></article></div></section>
+<section id="start" class="block setup"><div><div class="eyebrow">Quick start</div><h2>See the missing check.</h2><p>With Git and Python 3.10+ installed, run these commands in a virtual environment. Open <strong>asserttrace-demo.html</strong> to see the result.</p></div>
+<div class="panel"><div class="top">Terminal<button class="copy" id="copy">Copy commands</button></div><pre id="commands">git clone https://github.com/bvk4329-sudo/AssertTrace.git
+cd AssertTrace
+python -m pip install .
+python demo.py</pre></div></section>
+<section class="block"><div class="eyebrow">Supported today</div><h2>Choose your test environment.</h2>
+<p>Python tests using pytest get automatic tracking of supported assertions. JavaScript and Java use named checks you add to your tests. <a class="under" href="https://github.com/bvk4329-sudo/AssertTrace#javascript-and-java">View adapter examples</a>.</p></section>
+</main>
+<footer><span>AssertTrace · MIT license</span><div class="row"><a href="https://github.com/bvk4329-sudo/AssertTrace/issues">Report an issue ↗</a><a href="https://github.com/bvk4329-sudo/AssertTrace/actions">Test results ↗</a></div></footer>
+</div>
+<script>
+const by=id=>document.getElementById(id);
+function compare(after){
+ by('after').setAttribute('aria-pressed',String(after));
+ by('before').setAttribute('aria-pressed',String(!after));
+ by('amount').textContent=after?'1 of 2':'2 of 2';
+ by('hits').textContent=after?'0 hits':'1 hit';
+ for(const id of ['pulse','hits'])by(id).classList.toggle('lost',after);
+ const line=by('pulse').querySelector('path');
+ line.setAttribute('d',after?'M0 38 H240':by('normal').getAttribute('d'));
+ line.setAttribute('stroke-dasharray',after?'6 5':'none');
+ by('headline').textContent=after?'One check disappeared · Line 7':'Both prices checked · Line 7';
+ by('reason').textContent=after?'The student order list is empty. The loop ends without checking a single price.':'Each customer has an order. The price check runs once for each customer.';
+ by('message').classList.toggle('good',!after);
+}
+by('before').onclick=()=>compare(false);by('after').onclick=()=>compare(true);
+by('copy').onclick=async()=>{try{await navigator.clipboard.writeText(by('commands').textContent);by('copy').textContent='Copied ✓'}catch{window.getSelection().selectAllChildren(by('commands'));by('copy').textContent='Select and copy'}};
+</script>
+</body></html>

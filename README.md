@@ -2,9 +2,9 @@
 
 **Find checks that quietly stop running inside passing Python tests.**
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [GitHub Actions](#github-actions) · [Limitations](#limitations)
+[Interactive demo](https://bvk4329-sudo.github.io/AssertTrace/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [GitHub Actions](#github-actions) · [Limitations](#limitations)
 
-Python 3.10+ · pytest 8.2–9.x · MIT · Early release 0.1.0
+Python 3.10+ · pytest 8.2–9.x · MIT · Release candidate 0.2.0
 
 A shop returns no orders for students after a code change. Both customer tests still pass because the loop runs zero times for students. A regular customer still reaches the same line, so the coverage report can stay at 100%.
 
@@ -65,6 +65,7 @@ The pytest plugin observes successful rewritten Python assertions during the tes
 | missing case / new case | Check selection, removal or renaming. A suggested rename is a guess based on matching expressions. |
 | status changed | A case changed between passing, skipped or expected failure states. |
 | unstable | Repeated runs disagreed. This case is excluded from definite losses. |
+| helper absent | A helper check no longer appears. Compare the helper and its callers. Use the review policy to flag this. |
 | limited observation | Some events could not be mapped to direct assertions. Review helper calls manually. |
 
 ### Commands
@@ -90,6 +91,55 @@ pytest --collect-only -q | asserttrace identify
 | 0 | No finding selected by the policy |
 | 1 | Policy triggered. The default **lost** flags lost assertions. **review** also flags other changes except additions. **none** is informational. |
 | 2 | Failed or empty test run, invalid input or command error. Ignore older reports after an error. |
+
+## JavaScript and Java
+
+These adapters use explicit named checks. They do not automatically intercept existing Jest or JUnit assertions. Install the Python package for comparison, then run **asserttrace adapters --out .** in an empty directory to copy both source files. Use Node.js 18+ or a JDK 17+. Both examples expect a fresh output filename on each run.
+
+Save this example as **shop.mjs**.
+
+~~~js
+import { AssertTrace } from "./asserttrace.mjs";
+const trace = new AssertTrace();
+const orders = process.argv[2] === "before" ? [100] : [];
+await trace.test("student", ["total"], check => {
+  for (const price of orders) check("total", price === 100);
+});
+trace.save(process.argv[3]);
+~~~
+
+~~~sh
+node shop.mjs before first.json
+node shop.mjs after second.json
+asserttrace diff --baseline first.json --current second.json
+~~~
+
+Or save this example as **Shop.java**.
+
+~~~java
+import java.nio.file.Path;
+import java.util.List;
+
+public class Shop {
+    public static void main(String[] args) throws Exception {
+        var trace = new AssertTrace();
+        var orders = args[0].equals("before") ? List.of(100) : List.<Integer>of();
+        trace.test("student", List.of("total"), check -> {
+            for (int price : orders) check.verify("total", price == 100);
+        });
+        trace.save(Path.of(args[1]));
+    }
+}
+~~~
+
+~~~sh
+javac Shop.java AssertTrace.java
+java Shop before java-first.json
+java Shop after java-second.json
+asserttrace diff --baseline java-first.json --current java-second.json
+~~~
+
+Each example should report one lost check and exit with code 1. Declare expected checks up front. Never catch and ignore check failures. Use sequential runs with stable, public labels containing letters, digits, periods, underscores or hyphens. Labels are stored in plain text. The line column displays the check label for these adapters. Compare snapshots from the same runtime.
 
 ## GitHub Actions
 
@@ -119,7 +169,7 @@ Pin the action to a reviewed commit for production. For projects with different 
 ## Limitations
 
 - Counts measure observation, not correctness. Tests can still make wrong assertions. No automatic source edits.
-- Supports direct rewritten Python assert statements in pytest test bodies. Helper functions, fixture assertions, unittest methods, pytest.raises and multiple assertions on one line may be unmapped or invisible. Nested functions and dynamically generated tests are outside the supported scope.
+- Supports direct rewritten Python assert statements in pytest test bodies. Rewritten helper functions inside the project are matched by file, function name, expression and occurrence. Their checks only appear once observed. A missing helper event can mean an edit or a skipped call. Fixture assertions, unittest assertion methods, pytest.raises, plain imported modules without assertion rewriting and multiple assertions on one line can be invisible or ambiguous.
 - Reordering identical expressions, changing parameter IDs, plugins or decorators can change matches. Use consistent versions. No guarantee of detection in unsupported configurations.
 - No network service or AI key is required for local comparison. Snapshots include test paths, names, counts and fingerprints. Parameter IDs are hashed, not encrypted. Assertion values and explanations are not saved by the recorder. Pytest itself may print sensitive output. Inspect reports before sharing.
 - Running tests executes project code. Only use trusted inputs and isolated runners. History is local and unsigned.

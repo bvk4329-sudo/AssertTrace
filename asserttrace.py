@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def digest(s):
@@ -72,15 +72,23 @@ class Observer:
     def __init__(self, config):
         self.config = config
         self.cases = {}
+        self.helpers = {}
+        self.parsed = {}
         self.active = None
         self.ambiguous = False
 
+    @pytest.hookimpl(tryfirst=True)
     def pytest_runtest_setup(self, item):
         key = identity(item.nodeid)
         if key in self.cases:
             self.ambiguous = True
         self.cases[key] = {"status": "incomplete", "checks": {}, "unmapped": 0}
-        self.locations = declarations(item)
+        self.test_code = getattr(
+            inspect.unwrap(getattr(item, "obj", None)), "__code__", None
+        )
+        if self.test_code not in self.parsed:
+            self.parsed[self.test_code] = declarations(item) if self.test_code else {}
+        self.locations = self.parsed[self.test_code]
         seen = Counter()
         self.by_line = {}
         for line, sig in sorted(self.locations.items()):
@@ -101,20 +109,50 @@ class Observer:
         if item is not self.active:
             return
         case = self.cases[identity(item.nodeid)]
-        # Require the emitting frame to be the test itself, not a helper at the same line.
-        code = getattr(getattr(item, "obj", None), "__code__", None)
+        # Match the actual emitter, even when a wrapper or helper runs the assertion.
         frame = sys._getframe(1)
         while frame and frame.f_code.co_name != "_call_assertion_pass":
             frame = frame.f_back
-        if (
-            lineno in self.by_line
-            and frame
-            and frame.f_back
-            and frame.f_back.f_code is code
-        ):
+        emitter = frame.f_back.f_code if frame and frame.f_back else None
+        if emitter and emitter is self.test_code and lineno in self.by_line:
             case["checks"][self.by_line[lineno]]["hits"] += 1
-        else:
-            case["unmapped"] += 1
+            return
+        if emitter and emitter is not self.test_code:
+            key = (emitter, lineno)
+            if key not in self.helpers:
+                self.helpers[key] = self.helper_site(emitter, lineno)
+            site = self.helpers[key]
+            if site:
+                sig, path = site
+                ref = case["checks"].setdefault(
+                    sig, {"line": lineno, "file": path, "hits": 0}
+                )
+                ref["hits"] += 1
+                return
+        case["unmapped"] += 1
+
+    def helper_site(self, code, line):
+        try:
+            path = Path(code.co_filename).resolve()
+            relative = path.relative_to(self.config.rootpath).as_posix()
+            import tokenize
+
+            with tokenize.open(path) as stream:
+                tree = ast.parse(stream.read())
+            nodes = sorted(
+                (n for n in ast.walk(tree) if isinstance(n, ast.Assert)),
+                key=lambda n: n.lineno,
+            )
+            match = [n for n in nodes if n.lineno == line]
+            if len(match) != 1:
+                return None
+            expr = ast.dump(match[0].test)
+            index = sum(n.lineno < line and ast.dump(n.test) == expr for n in nodes)
+            return "helper-" + digest(
+                f"{relative}/{code.co_name}/{expr}/{index}"
+            ), relative
+        except (ValueError, OSError, SyntaxError):
+            return None
 
     def pytest_runtest_logreport(self, report):
         case = self.cases.get(identity(report.nodeid))
@@ -233,6 +271,16 @@ def compare(before, after):
             if sig not in a:
                 note("new or edited", key, b[sig]["line"], f"{b[sig]['hits']} observed")
             elif sig not in b:
+                if sig.startswith("helper-"):
+                    note(
+                        "helper absent",
+                        key,
+                        a[sig]["line"],
+                        "Previously seen in "
+                        + a[sig]["file"]
+                        + ". Check for a skipped call or an edited helper.",
+                    )
+                    continue
                 note(
                     "removed or edited",
                     key,
@@ -247,7 +295,8 @@ def compare(before, after):
                         "lost" if lost else "count changed",
                         key,
                         b[sig]["line"],
-                        f"{x} → {y}"
+                        (b[sig]["file"] + " " if "file" in b[sig] else "")
+                        + f"{x} → {y}"
                         + (
                             ". Check empty inputs, conditional paths or early returns."
                             if lost
@@ -331,12 +380,12 @@ def render(report):
 <style>body{font:16px/1.5 system-ui;background:#f2f6f9;color:#12283b;margin:5%}header{color:#08685b;font-weight:700;letter-spacing:2px}
 main{display:flex;gap:1em;flex-wrap:wrap}section{background:white;padding:1em;flex:1;border-top:4px solid #098573}b{display:block;font-size:1.6em}
 table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:12px;border-bottom:1px solid #ccd9e2;overflow-wrap:anywhere}td:first-child{font-weight:bold;color:#8e3a16}input{padding:10px;margin:20px 0}th{background:#12283b;color:white}</style>
-<header>ASSERTTRACE / PYTEST</header><h1>What changed inside passing tests?</h1>
+<header>ASSERTTRACE / COMPARISON</header><h1>What changed inside passing tests?</h1>
 <p>Baseline → current run. Counts describe observed checks, not proof of correctness.</p><main>"""
         + cards
         + """</main>
 <input type=search aria-label="Filter results" placeholder="Filter by test or finding" oninput="document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(this.value.toLowerCase()))">
-<table><thead><tr><th>Finding</th><th>Test case</th><th>Line</th><th>Evidence</th></tr></thead><tbody>"""
+<table><thead><tr><th>Finding</th><th>Test case</th><th>Line or label</th><th>Evidence</th></tr></thead><tbody>"""
         + (table or '<tr><td colspan="4">No observed changes.</td></tr>')
         + "</tbody></table></html>"
     )
@@ -362,7 +411,8 @@ def main():
         description=__doc__, epilog="Put pytest options after --"
     )
     parser.add_argument(
-        "command", choices=["record", "compare", "history", "diff", "identify"]
+        "command",
+        choices=["record", "compare", "history", "diff", "identify", "adapters"],
     )
     parser.add_argument("--baseline", default=".asserttrace/base.json")
     parser.add_argument("--current", default=".asserttrace/current.json")
@@ -377,6 +427,19 @@ def main():
     args = parser.parse_args(tokens[:split])
     tests = tokens[split + 1 :]
     try:
+        if args.command == "adapters":
+            from importlib.metadata import distribution
+
+            package = distribution("asserttrace")
+            for name in ("asserttrace.mjs", "AssertTrace.java"):
+                src = next((f for f in package.files or [] if f.name == name), None)
+                path = Path(src.locate()) if src else Path(__file__).with_name(name)
+                dest = args.out / name
+                if dest.exists() and not args.force:
+                    raise ValueError(f"{dest} exists. Use --force to replace.")
+                write(dest, path.read_text(encoding="utf8"))
+                print(dest)
+            return 0
         if args.command == "identify":
             for line in sys.stdin:
                 node = line.strip()
@@ -425,6 +488,8 @@ def main():
             if not stats(after[0])["observations"]:
                 print("Warning: no supported passing assertions observed.")
             return 0
+        if len({r.get("runtime", "pytest") for r in before + after}) != 1:
+            raise ValueError("Cannot compare snapshots from different runtimes")
         rows = stable_compare(before, after)
         report = {"before": stats(before[0]), "after": stats(after[0]), "changes": rows}
         write(args.out / "report.json", json.dumps(report, indent=2))
