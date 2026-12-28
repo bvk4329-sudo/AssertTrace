@@ -1,0 +1,54 @@
+name: AssertTrace
+description: Compare passing pytest checks on a pull request to its base commit
+inputs:
+  fail-on:
+    description: lost, review or none
+    required: false
+    default: lost
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.base.sha }}
+        path: asserttrace-base
+        persist-credentials: false
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        path: asserttrace-head
+        persist-credentials: false
+    - name: Compare test runs
+      shell: bash
+      env:
+        POLICY: ${{ inputs.fail-on }}
+      run: |
+        set -eu
+        python -m pip install "$GITHUB_ACTION_PATH"
+        output=$(mktemp -d)
+        (cd asserttrace-base && asserttrace record --baseline "$output/base.json" --out "$output" -- -q)
+        status=0
+        (cd asserttrace-head && asserttrace compare --baseline "$output/base.json" --current "$output/current.json" --out "$output" --fail-on "$POLICY" -- -q) || status=$?
+        if [ -f "$output/report.json" ]; then
+          python - "$output/report.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+        import json, sys
+        from collections import Counter
+        with open(sys.argv[1], encoding="utf8") as stream:
+            report = json.load(stream)
+        print("## AssertTrace")
+        print("Observed assertions:", int(report["before"]["observations"]), "→", int(report["after"]["observations"]))
+        counts = Counter(row["kind"] for row in report["changes"])
+        for kind in ("lost", "missing case", "removed or edited", "count changed", "status changed", "limited observation", "new case", "new or edited"):
+            if counts[kind]:
+                print(f"\n- {kind}: {counts[kind]}")
+        PY
+          mkdir -p asserttrace-results
+          cp "$output/report.json" "$output/report.html" asserttrace-results/
+        fi
+        exit "$status"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: asserttrace-results
+        path: asserttrace-results/
+        if-no-files-found: warn

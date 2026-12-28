@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asserttrace"
+version = "0.1.0"
+description = "Find checks that disappear inside passing pytest cases."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pytest>=8.2,<10"]
+license = "MIT"
+
+[project.scripts]
+asserttrace = "asserttrace:main"
+
+[tool.setuptools]
+py-modules = ["asserttrace"]
+
+[tool.pytest.ini_options]
+testpaths = ["test_asserttrace.py"]

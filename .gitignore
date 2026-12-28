@@ -1,0 +1,11 @@
+.asserttrace/
+*.egg-info/
+*.py[cod]
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.coverage*
+asserttrace-demo.html
