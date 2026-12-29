@@ -268,3 +268,20 @@ def test_skip_marker(tmp_path):
         "import pytest\n@pytest.mark.skip(reason='optional')\ndef test_case(): assert True"
     )
     assert "skipped" in invoke(tmp_path, "compare")
+
+
+def test_installed_demo(tmp_path):
+    output = invoke(tmp_path, "demo")
+    assert "1 check ran" in output and "student price check" in output
+    report = tmp_path / "asserttrace-demo.html"
+    assert "lost" in report.read_text(encoding="utf8")
+    assert not (tmp_path / ".asserttrace").exists()
+    report.write_text("keep")
+    invoke(tmp_path, "demo", code=2)
+    assert report.read_text() == "keep"
+    assert "0.3.0" in invoke(tmp_path, "--version")
+
+
+def test_demo_out(tmp_path):
+    invoke(tmp_path, "demo", "--out", "my folder")
+    assert (tmp_path / "my folder" / "asserttrace-demo.html").exists()

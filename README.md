@@ -1,12 +1,34 @@
 # AssertTrace
 
-**Find checks that quietly stop running inside passing Python tests.**
+[![Install from PyPI](https://img.shields.io/pypi/v/asserttrace?color=137a52&label=PyPI)](https://pypi.org/project/asserttrace/)
+[![Tests](https://github.com/bvk4329-sudo/AssertTrace/actions/workflows/tests.yml/badge.svg)](https://github.com/bvk4329-sudo/AssertTrace/actions/workflows/tests.yml)
+[![Python versions](https://img.shields.io/pypi/pyversions/asserttrace)](https://pypi.org/project/asserttrace/)
+[![License MIT](https://img.shields.io/badge/license-MIT-137a52)](https://github.com/bvk4329-sudo/AssertTrace/blob/main/LICENSE)
 
-[Interactive demo](https://bvk4329-sudo.github.io/AssertTrace/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [GitHub Actions](#github-actions) · [Limitations](#limitations)
+**Find price checks, validations and other assertions that quietly stop running inside passing pytest cases.** Compare two runs locally or in a GitHub pull request.
 
-Python 3.10+ · pytest 8.2–9.x · MIT · Release candidate 0.2.0
+[**Try the playground**](https://bvk4329-sudo.github.io/AssertTrace/#play) · [Real example PR](https://github.com/bvk4329-sudo/AssertTrace-example/pull/1) · [GitHub Actions](#github-actions) · [Limitations](#limitations)
 
-A shop returns no orders for students after a code change. Both customer tests still pass because the loop runs zero times for students. A regular customer still reaches the same line, so the coverage report can stay at 100%.
+![Two shop tests pass in both runs, but the student price check disappears when the order list is empty.](https://raw.githubusercontent.com/bvk4329-sudo/AssertTrace/main/demo.gif)
+
+## Quick start
+
+Use Python 3.10 or newer in a virtual environment. No account or API key required.
+
+~~~sh
+python -m pip install -U asserttrace
+asserttrace demo
+~~~
+
+The demo runs a temporary shop project twice and saves **asserttrace-demo.html** in your current directory. To keep an existing report, run **asserttrace demo --out new-demo**.
+
+~~~text
+Before   2 tests passed   2 checks ran
+After    2 tests passed   1 check ran
+Lost: student price check at test_shop.py line 7
+~~~
+
+### Why did both tests pass?
 
 ~~~python
 @pytest.mark.parametrize("customer", ["regular", "student"])
@@ -15,33 +37,16 @@ def test_receipt(customer):
         assert order["total"] == 100
 ~~~
 
-| Result in the included demo | Original | After change |
-| --- | ---: | ---: |
-| Passing tests | 2 | 2 |
-| Regular customer checks | 1 | 1 |
-| Student checks | 1 | **0** |
+The regular customer still has an order. The student has none, so the loop never checks a student price. The regular case still covers the line. AssertTrace compares the two customers separately.
 
-AssertTrace points to the test and line that lost a check. If a customer must have orders, check that the list is nonempty before testing each order.
-
-## Quick start
-
-Use a virtual environment with Python 3.10 or newer. Only run tests in projects you trust. The demo uses a temporary folder.
-
-~~~sh
-git clone https://github.com/bvk4329-sudo/AssertTrace.git
-cd AssertTrace
-python -m pip install .
-python demo.py
-~~~
-
-Open **asserttrace-demo.html** in your browser. Filter by **lost** to see the missing check. The demo leaves any existing report untouched.
+If every customer must have an order, check that first. If empty orders are valid, the finding may be expected. [See the comparison run](https://github.com/bvk4329-sudo/AssertTrace-example/actions/runs/52462276210).
 
 ### Try your own project
 
 In a project where pytest already works, install AssertTrace in that same environment. Save a reference run before editing the project.
 
 ~~~sh
-python -m pip install git+https://github.com/bvk4329-sudo/AssertTrace.git
+python -m pip install -U asserttrace
 asserttrace record -- -q
 ~~~
 
@@ -143,7 +148,7 @@ Each example should report one lost check and exit with code 1. Declare expected
 
 ## GitHub Actions
 
-The included composite action checks out both revisions of a pull request on Linux. It runs pytest at both roots, writes a summary on the workflow run and uploads the HTML and JSON reports. Use a disposable GitHub-hosted runner with read-only permissions. Install matching test dependencies first. This example assumes your code is importable directly from each checkout.
+The included composite action checks out both revisions of a pull request on Linux. It runs pytest at both roots, writes a summary on the workflow run and uploads the HTML and JSON reports. Choose **fail-on: none** for an informational first run or **fail-on: lost** to fail on a disappeared direct assertion. The workflow summary and **asserttrace-results** artifact contain the findings. Use a disposable GitHub-hosted runner with read-only permissions. Install matching test dependencies first. This example assumes your code is importable directly from each checkout.
 
 ~~~yaml
 name: Check assertions
@@ -159,7 +164,7 @@ jobs:
         with:
           python-version: '3.12'
       # Install any dependencies your tests need here.
-      - uses: bvk4329-sudo/AssertTrace@main
+      - uses: bvk4329-sudo/AssertTrace@v0.3.0
         with:
           fail-on: lost
 ~~~
@@ -174,6 +179,18 @@ Pin the action to a reviewed commit for production. For projects with different 
 - No network service or AI key is required for local comparison. Snapshots include test paths, names, counts and fingerprints. Parameter IDs are hashed, not encrypted. Assertion values and explanations are not saved by the recorder. Pytest itself may print sensitive output. Inspect reports before sharing.
 - Running tests executes project code. Only use trusted inputs and isolated runners. History is local and unsigned.
 
+## Benchmark notes
+
+On unchanged upstream code, the initial 0.2.0 comparison recorded 19,007 cases with no differences between the paired runs. These are repeatability checks. They do not measure bug detection rates. Timing includes command startup on one Linux machine with Python 3.12 and pytest 8.2.2.
+
+| Source distribution | Scope | Cases | Plain pytest | Record | Compare |
+| --- | --- | ---: | ---: | ---: | ---: |
+| packaging 24.2 | tests/test_version.py | 18,060 | 19.72s | 23.61s | 25.94s |
+| Click 8.1.8 | tests | 650 | 2.14s | 4.30s | 3.74s |
+| ItsDangerous 2.2.0 | tests | 297 | 1.22s | 3.51s | 3.01s |
+
+Click included 21 skips and one expected failure. The recorder adds overhead, especially for small suites. To reproduce, extract the PyPI source archives, install test dependencies, put the project’s src directory on PYTHONPATH, set PYTEST_DISABLE_PLUGIN_AUTOLOAD=1, and run pytest, record and compare with the same scope and -q.
+
 ## Contributing
 
 ~~~sh
@@ -181,6 +198,6 @@ python -m pip install -e . pytest-xdist
 python -m pytest -q
 ~~~
 
-Include a small synthetic reproduction, the expected outcome and Python and pytest versions. Please leave private test data out of issues. Improvements to helper support, performance measurements and real-world examples are especially welcome.
+If AssertTrace helped, a GitHub star helps others find it. [Report a missed check or false alarm](https://github.com/bvk4329-sudo/AssertTrace/issues/new). Include a small synthetic reproduction, the expected outcome and Python and pytest versions. Please leave private test data out of issues. Improvements to helper support, performance measurements and real-world examples are especially welcome.
 
 [MIT license](LICENSE)

@@ -1,5 +1,9 @@
 name: AssertTrace
 description: Compare passing pytest checks on a pull request to its base commit
+author: bvk4329-sudo
+branding:
+  icon: activity
+  color: green
 inputs:
   fail-on:
     description: lost, review or none

@@ -6,6 +6,7 @@ import hashlib
 import html
 import inspect
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def digest(s):
@@ -404,6 +405,82 @@ def group_at(dest):
     return group
 
 
+DEMO_TEST = """import pytest
+from shop import orders
+
+@pytest.mark.parametrize("customer", ["regular", "student"])
+def test_receipt(customer):
+    for order in orders(customer):
+        assert order["total"] == 100
+"""
+
+
+def demo(out):
+    """Exercise the actual recorder in an isolated, disposable shop."""
+    output = out / "asserttrace-demo.html"
+    if output.exists():
+        raise ValueError(f"{output} already exists. Use --out with another directory.")
+    env = dict(
+        os.environ,
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+        PYTEST_ADDOPTS="",
+        PYTEST_PLUGINS="",
+    )
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        (folder / "test_shop.py").write_text(DEMO_TEST, encoding="utf8")
+        (folder / "pytest.ini").write_text("[pytest]\n", encoding="utf8")
+        for command, key, expected in [
+            ("record", "student", 0),
+            ("compare", "guest", 1),
+        ]:
+            (folder / "shop.py").write_text(
+                "def orders(customer):\n"
+                '    data = {"regular": [{"total": 100}], "'
+                + key
+                + '": [{"total": 100}]}\n'
+                "    return data.get(customer, [])\n",
+                encoding="utf8",
+            )
+            result = subprocess.run(
+                [sys.executable, "-m", "asserttrace", command, "--", "-q"],
+                cwd=folder,
+                env=env,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=False,
+            )
+            if result.returncode != expected:
+                raise ValueError(
+                    "Demo could not verify the sample. "
+                    + result.stdout[-500:]
+                    + result.stderr[-500:]
+                )
+        reports = folder / ".asserttrace"
+        report = json.loads((reports / "report.json").read_text(encoding="utf8"))
+        before, after = report["before"], report["after"]
+        if not (
+            before["passed"] == after["passed"] == 2
+            and before["observations"] == 2
+            and after["observations"] == 1
+            and [r["kind"] for r in report["changes"]] == ["lost"]
+        ):
+            raise ValueError("Unexpected demo result. No report written.")
+        out.mkdir(parents=True, exist_ok=True)
+        with output.open("xb") as stream:
+            stream.write((reports / "report.html").read_bytes())
+        print("Before   2 tests passed   2 checks ran")
+        print("After    2 tests passed   1 check ran")
+        print(
+            "Lost: student price check at test_shop.py line",
+            report["changes"][0]["line"],
+        )
+        print("The order list was empty, so the loop skipped the price check.")
+        print("Open", output.resolve())
+    return 0
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -412,8 +489,17 @@ def main():
     )
     parser.add_argument(
         "command",
-        choices=["record", "compare", "history", "diff", "identify", "adapters"],
+        choices=[
+            "demo",
+            "record",
+            "compare",
+            "history",
+            "diff",
+            "identify",
+            "adapters",
+        ],
     )
+    parser.add_argument("--version", action="version", version="AssertTrace " + VERSION)
     parser.add_argument("--baseline", default=".asserttrace/base.json")
     parser.add_argument("--current", default=".asserttrace/current.json")
     parser.add_argument("--out", type=Path, default=Path(".asserttrace"))
@@ -427,6 +513,12 @@ def main():
     args = parser.parse_args(tokens[:split])
     tests = tokens[split + 1 :]
     try:
+        if args.command == "demo":
+            return demo(
+                args.out
+                if "--out" in tokens or any(t.startswith("--out=") for t in tokens)
+                else Path.cwd()
+            )
         if args.command == "adapters":
             from importlib.metadata import distribution
 

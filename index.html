@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="./mark.svg" type="image/svg+xml">
+<meta property="og:title" content="AssertTrace · Tests passed. What stopped running?">
+<meta property="og:image" content="https://bvk4329-sudo.github.io/AssertTrace/social.jpg">
+<meta property="og:url" content="https://bvk4329-sudo.github.io/AssertTrace/">
+<meta name="twitter:card" content="summary_large_image">
 <title>AssertTrace — Find missing checks in passing tests</title>
 <meta name="description" content="Compare assertion execution across commits. A local, open-source tool for pytest with explicit JavaScript and Java adapters.">
 <meta name="theme-color" content="#091411">
@@ -69,19 +74,31 @@ footer{border-top:1px solid var(--line);padding:30px 0;justify-content:space-bet
 @media(max-width:900px){.hero,.setup{grid-template-columns:1fr;gap:44px}.hero{padding:62px 0}.preview{max-width:580px}.grid{grid-template-columns:1fr;gap:22px}.links{display:none}h1{font-size:clamp(47px,9.1vw,75px)}section.block{padding:48px 0}}
 @media(max-width:520px){.top,.inside{padding:14px}.top,.toggle button{font-size:11px}.track{grid-template-columns:54px 1fr 42px;font-size:11px}.trace{padding:10px}.toggle button{padding:8px}.lead{font-size:17px}.buttons a{padding:12px 14px;font-size:14px}.brand{font-size:19px}.link{padding:8px 10px}.run strong{font-size:27px}nav{height:72px}.tag{font-size:11px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+#play .setup{margin-top:34px;align-items:stretch}#play label{display:flex;align-items:center;justify-content:space-between;font-size:16px;gap:10px;margin:16px 0}
+#play input[type=range]{width:100%;accent-color:#8ef3bf;cursor:pointer}
+#play input[type=checkbox]{accent-color:#8ef3bf;width:20px;height:20px}
+#play output{font:18px var(--mono);color:var(--mint)}
+#play .inside{padding:20px 24px}#play .top{min-height:64px}
+#play code{font:14px/1.7 var(--mono);color:#b8f3cc;white-space:pre-wrap;overflow-wrap:anywhere}
+#play .row{justify-content:space-between;gap:12px;flex-wrap:wrap}
+#play .notice{min-height:104px}#play h3{margin:0 0 8px}
+#play .warning{color:#ffc2a6;background:#35271f}
+#play button{min-height:36px}
+#play .setup>*{min-width:0}
+@media(max-width:520px){#play .inside{padding:14px}.preview{min-width:0}.buttons{gap:9px}#play .setup{gap:18px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<nav aria-label="Main"><a class="brand" href="./"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#8ef3bf"/><path d="M5 21H11L16 9L21 27L25 16H31" fill="none" stroke="#091411" stroke-width="3" stroke-linejoin="round"/></svg>AssertTrace</a>
-<div class="links"><a href="#how">How it works</a><a href="#start">Quick start</a><a href="https://github.com/bvk4329-sudo/AssertTrace#limitations">Limitations</a></div>
+<nav aria-label="Main"><a class="brand" href="./"><img src="./mark.svg" width="34" height="34" alt="">AssertTrace</a>
+<div class="links"><a href="#play">Playground</a><a href="#start">Quick start</a><a href="https://github.com/bvk4329-sudo/AssertTrace#limitations">Limitations</a></div>
 <a class="link" href="https://github.com/bvk4329-sudo/AssertTrace">GitHub ↗</a></nav>
 <main>
 <section class="hero">
-<div><span class="tag"><span class="dot"></span>Open source &nbsp;/&nbsp; v0.2.0</span>
+<div><span class="tag"><span class="dot"></span>Open source &nbsp;/&nbsp; v0.3.0</span>
 <h1>Tests passed.<br><em>What stopped<br>running?</em></h1>
 <p class="lead">AssertTrace finds checks that quietly disappear inside passing tests. See exactly which test case changed, down to the line.</p>
-<div class="buttons"><a class="cta" href="#start">Try the demo ↓</a><a class="ghost" href="https://github.com/bvk4329-sudo/AssertTrace#readme">Read the docs ↗</a></div>
+<div class="buttons"><a class="cta" href="#play">Try the playground ↓</a><a class="ghost" href="https://github.com/bvk4329-sudo/AssertTrace#readme">Read the docs ↗</a></div>
 <div class="meta">Runs locally · MIT license · No account required</div></div>
 <div class="preview">
 <div class="panel">
@@ -93,15 +110,28 @@ footer{border-top:1px solid var(--line);padding:30px 0;justify-content:space-bet
 <div class="track">Student<svg class="lost" id="pulse" viewBox="0 0 240 68" preserveAspectRatio="none" aria-hidden="true"><path d="M0 38 H240" stroke-dasharray="6 5"/></svg><span id="hits" class="lost">0 hits</span></div></div>
 <div class="notice" id="message"><b id="headline">One check disappeared · Line 7</b><span id="reason">The student order list is empty. The loop ends without checking a single price.</span></div>
 </div></div></div></section>
+<section class="block" id="play">
+<div class="eyebrow">Interactive playground</div><h2>What if a customer has no orders?</h2>
+<p>Change the number of orders, then add a safeguard. This browser simulation follows the shop example. It runs locally and uses no uploaded code.</p>
+<div class="setup"><div class="panel"><div class="top">01 / Change the inputs<button class="copy" id="reset">Reset</button></div>
+<div class="inside">
+<label for="regular">Regular orders <output id="rn">1</output></label><input id="regular" type="range" min="0" max="5" value="1">
+<label for="student">Student orders <output id="sn">0</output></label><input id="student" type="range" min="0" max="5" value="0">
+<label for="guard">Require at least one order<input id="guard" type="checkbox"></label>
+<code id="sample"></code></div></div>
+<div class="panel"><div class="top">02 / Review the result<span id="pass" class="pill"></span></div>
+<div class="inside" aria-live="polite"><div class="run"><div><small>Price checks · baseline → now</small><strong id="total"></strong></div></div>
+<div class="row"><span id="rs"></span><span id="ss"></span></div>
+<div class="notice" id="explain"></div></div></div></div>
+<div class="buttons"><a class="cta" href="#start">Run it in Python ↓</a><a class="ghost" href="https://github.com/bvk4329-sudo/AssertTrace-example/pull/1">Inspect the real pull request ↗</a></div>
+</section>
 <section id="how" class="block"><div class="eyebrow">How it works</div><h2>Compare two runs in three steps.</h2>
 <div class="grid"><article><small>01 / Record</small><h3>Save a reference</h3><p>Run your tests before editing code. AssertTrace records how often each supported check runs for each case.</p></article>
 <article><small>02 / Compare</small><h3>Run the same tests again</h3><p>Compare the new run against the reference. A passing result can still hide an empty loop or an early return.</p></article>
 <article><small>03 / Review</small><h3>Inspect the difference</h3><p>Open the offline report and decide whether the change was intentional. A missing check is a reason to investigate.</p></article></div></section>
-<section id="start" class="block setup"><div><div class="eyebrow">Quick start</div><h2>See the missing check.</h2><p>With Git and Python 3.10+ installed, run these commands in a virtual environment. Open <strong>asserttrace-demo.html</strong> to see the result.</p></div>
-<div class="panel"><div class="top">Terminal<button class="copy" id="copy">Copy commands</button></div><pre id="commands">git clone https://github.com/bvk4329-sudo/AssertTrace.git
-cd AssertTrace
-python -m pip install .
-python demo.py</pre></div></section>
+<section id="start" class="block setup"><div><div class="eyebrow">Quick start</div><h2>See the missing check.</h2><p>With Python 3.10+ installed, run these commands in a virtual environment. Open <strong>asserttrace-demo.html</strong> to see the result.</p></div>
+<div class="panel"><div class="top">Terminal<button class="copy" id="copy">Copy commands</button></div><pre id="commands">python -m pip install -U asserttrace
+asserttrace demo</pre></div></section>
 <section class="block"><div class="eyebrow">Supported today</div><h2>Choose your test environment.</h2>
 <p>Python tests using pytest get automatic tracking of supported assertions. JavaScript and Java use named checks you add to your tests. <a class="under" href="https://github.com/bvk4329-sudo/AssertTrace#javascript-and-java">View adapter examples</a>.</p></section>
 </main>
@@ -124,5 +154,21 @@ function compare(after){
 }
 by('before').onclick=()=>compare(false);by('after').onclick=()=>compare(true);
 by('copy').onclick=async()=>{try{await navigator.clipboard.writeText(by('commands').textContent);by('copy').textContent='Copied ✓'}catch{window.getSelection().selectAllChildren(by('commands'));by('copy').textContent='Select and copy'}};
+function simulate(){
+ const r=Number(by('regular').value),s=Number(by('student').value),g=by('guard').checked;
+ by('rn').textContent=r;by('sn').textContent=s;
+ const zero=Number(!r)+Number(!s),fail=g?zero:0;
+ by('sample').textContent=(g?'assert orders, "Expected orders"\n':'')+'for order in orders:\n    assert order["total"] == 100';
+ by('pass').textContent=fail?(2-fail)+' passed · '+fail+' failed':'✓ 2 tests passed';
+ by('pass').classList.toggle('warning',fail>0);
+ by('total').textContent='2 → '+(r+s);
+ by('rs').textContent='Regular: 1 → '+r;by('ss').textContent='Student: 1 → '+s;
+ const el=by('explain');el.classList.toggle('good',!zero);
+ const who=zero===2?'Both customers have':(!r?'The regular customer has':'The student has');
+ el.textContent=fail?who+' no orders. The new safeguard fails before the price loop. Only add this rule if an order is required.':zero?who+' no orders. The price check disappears even though both tests pass. Try the safeguard.':r===1&&s===1?'Both price checks run once, just like the baseline.':'Both price checks still run. A different count can simply reflect more orders.';
+}
+for(const key of ['regular','student','guard'])by(key).addEventListener('input',simulate);
+by('reset').onclick=()=>{by('regular').value=1;by('student').value=0;by('guard').checked=false;simulate()};
+simulate();
 </script>
 </body></html>
